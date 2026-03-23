@@ -1,64 +1,118 @@
-import Image from "next/image";
+/* eslint-disable react/no-unescaped-entities */
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
 
 export default function Home() {
+  const HOLE_COUNT = 5;
+  const KEY_PREFIX = "punch-card:v1:";
+
+  const holes = useMemo(
+    () => Array.from({ length: HOLE_COUNT }, (_, i) => i + 1),
+    []
+  );
+
+  const getLocalDateKey = (d) => {
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${yyyy}-${mm}-${dd}`;
+  };
+
+  const dateKeyRef = useRef("");
+  const [dateKey, setDateKey] = useState("");
+  const [punched, setPunched] = useState([]);
+
+  const loadPunchedForDate = (key) => {
+    if (typeof window === "undefined") return [];
+    const raw = window.localStorage.getItem(`${KEY_PREFIX}${key}`);
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .map((n) => Number(n))
+        .filter((n) => Number.isFinite(n) && n >= 1 && n <= HOLE_COUNT)
+        .filter((n, idx, arr) => arr.indexOf(n) === idx) // de-dupe
+        .sort((a, b) => a - b);
+    } catch {
+      return [];
+    }
+  };
+
+  const savePunchedForDate = (key, holesArr) => {
+    if (typeof window === "undefined") return;
+    window.localStorage.setItem(`${KEY_PREFIX}${key}`, JSON.stringify(holesArr));
+  };
+
+  // Initialize + reset when the local date changes.
+  useEffect(() => {
+    const tick = () => {
+      const nextKey = getLocalDateKey(new Date());
+      if (dateKeyRef.current === nextKey) return;
+      dateKeyRef.current = nextKey;
+      setDateKey(nextKey);
+      setPunched(loadPunchedForDate(nextKey));
+    };
+
+    tick();
+    const intervalId = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(intervalId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Persist punched holes for the active date.
+  useEffect(() => {
+    if (!dateKey) return;
+    savePunchedForDate(dateKey, punched);
+  }, [dateKey, punched]);
+
+  const punchHole = (holeNumber) => {
+    setPunched((prev) => {
+      if (prev.includes(holeNumber)) return prev; // one-way "punch"
+      return [...prev, holeNumber].sort((a, b) => a - b);
+    });
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.js file.
+    <div className="min-h-screen flex items-center justify-center bg-zinc-50 font-sans p-6">
+      <main className="w-full max-w-sm">
+        <section className="rounded-xl border border-zinc-200 bg-white shadow-sm p-6">
+          <h1 className="text-center text-lg font-semibold text-zinc-900">
+            Punch Card
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="mt-1 text-center text-sm text-zinc-500">
+            {dateKey ? `For ${dateKey}` : "Loading…"}
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+
+          <div className="mt-6 grid grid-cols-5 gap-3 place-items-center">
+            {holes.map((n) => {
+              const isPunched = punched.includes(n);
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => punchHole(n)}
+                  aria-label={`Hole ${n} ${isPunched ? "punched" : "not punched"}`}
+                  className={[
+                    "w-12 h-12 rounded-full border-2 flex items-center justify-center select-none",
+                    "transition-colors duration-150",
+                    isPunched
+                      ? "bg-zinc-900 border-zinc-900 text-white"
+                      : "bg-white border-zinc-300 text-zinc-700 hover:bg-zinc-50",
+                    "focus:outline-none focus:ring-2 focus:ring-zinc-900/20",
+                  ].join(" ")}
+                >
+                  <span className="text-sm font-semibold">{n}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <p className="mt-6 text-center text-xs text-zinc-500">
+            Click a hole to punch it. Punched holes are saved for today.
+          </p>
+        </section>
       </main>
     </div>
   );
