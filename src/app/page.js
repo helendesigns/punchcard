@@ -278,11 +278,12 @@ export default function Home() {
         }).catch(() => {});
       }
     };
-    window.addEventListener("pointerdown", unlock, { capture: true, passive: true });
-    window.addEventListener("touchstart", unlock, { capture: true, passive: true });
+    const listenerOpts = { capture: true, passive: true };
+    window.addEventListener("pointerdown", unlock, listenerOpts);
+    window.addEventListener("touchstart", unlock, listenerOpts);
     return () => {
-      window.removeEventListener("pointerdown", unlock, { capture: true });
-      window.removeEventListener("touchstart", unlock, { capture: true });
+      window.removeEventListener("pointerdown", unlock, listenerOpts);
+      window.removeEventListener("touchstart", unlock, listenerOpts);
     };
   }, []);
 
