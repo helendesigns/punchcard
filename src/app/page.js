@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 const HOLE_COUNT = 5;
 const KEY_PREFIX = "punch-card:v3:";
+const UI_PREFS_KEY = `${KEY_PREFIX}ui:v1`;
 const PUNCH_SOUND_URL = "/punch-sound.wav";
 const PUNCH_SOUND_DURATION_MS = 500;
 const PUNCH_SOUND_VOLUME = 0.35;
@@ -13,6 +14,8 @@ const RESET_SOUND_URL = encodeURI(
 const RESET_SOUND_START_MS = 500; // start at 0.5s
 const RESET_SOUND_DURATION_MS = 500; // play until 1.0s
 const RESET_SOUND_VOLUME = 0.18;
+/** Minimum time to show the loading screen (ms), after storage + sync work finishes. */
+const LOADING_MIN_MS = 1000;
 
 const HOLE_STYLES = [
   {
@@ -78,6 +81,34 @@ function clampToInt(n) {
   return Math.max(0, Math.trunc(n));
 }
 
+function loadUiPrefs() {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(UI_PREFS_KEY);
+    if (!raw) return null;
+    const o = JSON.parse(raw);
+    if (!o || typeof o !== "object") return null;
+    return {
+      cardThemeId: typeof o.cardThemeId === "string" ? o.cardThemeId : null,
+      holeStyleId: typeof o.holeStyleId === "string" ? o.holeStyleId : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveUiPrefs(cardThemeId, holeStyleId) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      UI_PREFS_KEY,
+      JSON.stringify({ cardThemeId, holeStyleId })
+    );
+  } catch {
+    // ignore
+  }
+}
+
 export default function Home() {
   const holes = useMemo(
     () => Array.from({ length: HOLE_COUNT }, (_, i) => i + 1),
@@ -106,9 +137,13 @@ export default function Home() {
   const [dateKey, setDateKey] = useState("");
   const [punched, setPunched] = useState([]);
 
-  const [now, setNow] = useState(() => new Date());
+  // null until client mount avoids SSR vs client `new Date()` mismatch (hydration error).
+  const [now, setNow] = useState(null);
   const [resetOutlineThick, setResetOutlineThick] = useState(false);
   const resetOutlineTimeoutRef = useRef(null);
+  const uiPrefsHydratedRef = useRef(false);
+  /** Hide main UI until localStorage prefs + today's punches are applied (avoids default clover/white flash). */
+  const [clientUiReady, setClientUiReady] = useState(false);
 
   const loadPunchedForDate = (key) => {
     if (typeof window === "undefined") return [];
@@ -147,11 +182,30 @@ export default function Home() {
     setPunched(loadPunchedForDate(nextKey));
   };
 
-  // Countdown + exact reset at local 00:00.
+  // Persist card + hole style when the user changes them (not before prefs are loaded).
+  useEffect(() => {
+    if (!uiPrefsHydratedRef.current) return;
+    saveUiPrefs(cardThemeId, holeStyleId);
+  }, [cardThemeId, holeStyleId]);
+
+  // Restore prefs + today's punches, start timers, then show UI after a minimum loading duration.
   useEffect(() => {
     if (typeof window === "undefined") return;
 
+    const loadStartedAt = performance.now();
+
+    const p = loadUiPrefs();
+    if (p?.cardThemeId && CARD_THEMES.some((t) => t.id === p.cardThemeId)) {
+      setCardThemeId(p.cardThemeId);
+    }
+    if (p?.holeStyleId && HOLE_STYLES.some((s) => s.id === p.holeStyleId)) {
+      setHoleStyleId(p.holeStyleId);
+    }
+
+    setNow(new Date());
+
     let timeoutId;
+    let readyTimeoutId;
     const intervalId = window.setInterval(() => {
       setNow(new Date());
     }, 250);
@@ -169,9 +223,20 @@ export default function Home() {
     syncToToday();
     scheduleNextMidnight();
 
+    queueMicrotask(() => {
+      uiPrefsHydratedRef.current = true;
+    });
+
+    const elapsed = performance.now() - loadStartedAt;
+    const waitMs = Math.max(0, LOADING_MIN_MS - elapsed);
+    readyTimeoutId = window.setTimeout(() => {
+      setClientUiReady(true);
+    }, waitMs);
+
     return () => {
       window.clearInterval(intervalId);
       window.clearTimeout(timeoutId);
+      window.clearTimeout(readyTimeoutId);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -271,8 +336,14 @@ export default function Home() {
     }, 500);
   };
 
-  const nextMidnight = useMemo(() => getNextLocalMidnight(now), [now]);
-  const msLeft = clampToInt(nextMidnight.getTime() - now.getTime());
+  const nextMidnight = useMemo(
+    () => (now ? getNextLocalMidnight(now) : null),
+    [now]
+  );
+  const msLeft =
+    now && nextMidnight
+      ? clampToInt(nextMidnight.getTime() - now.getTime())
+      : 0;
   const hoursLeft = clampToInt(msLeft / 3_600_000);
   const minsLeft = clampToInt((msLeft % 3_600_000) / 60_000);
   const secsLeft = clampToInt((msLeft % 60_000) / 1_000);
@@ -286,6 +357,47 @@ export default function Home() {
 
   return (
     <div className="min-h-screen flex flex-col items-center bg-[#FFFFFF] font-sans px-4 sm:px-8 pb-6 pt-[96px] sm:pt-[120px]">
+      {!clientUiReady ? (
+        <div className="flex min-h-[70vh] w-full flex-col items-center justify-center gap-10">
+          <div
+            className="relative h-[140px] w-[140px]"
+            aria-hidden="true"
+          >
+            <div className="absolute inset-0 animate-[spin_14s_linear_infinite]">
+              {HOLE_STYLES.map((s, i) => (
+                <div
+                  key={s.id}
+                  className="absolute left-1/2 top-1/2 h-9 w-9"
+                  style={{
+                    marginLeft: -18,
+                    marginTop: -18,
+                    transform: `rotate(${i * 72}deg) translateY(-52px)`,
+                  }}
+                >
+                  <img
+                    alt=""
+                    src={s.iconSrc}
+                    className="h-9 w-9 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.08)]"
+                    draggable={false}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+          <p
+            className="text-[24px] font-normal"
+            style={{
+              color: "#838383",
+              fontFamily: "Handwriting",
+              fontWeight: 400,
+              lineHeight: "normal",
+            }}
+          >
+            Loading…
+          </p>
+        </div>
+      ) : (
+        <>
       <header className="flex flex-col items-center text-center">
         <div
           ref={cardResetLabelRef}
@@ -451,7 +563,7 @@ export default function Home() {
                         aria-hidden="true"
                       >
                         <g filter={`url(#${filterId})`}>
-                          <circle cx="20" cy="20" r="20" fill={cardTheme.hex} />
+                          <circle cx="20" cy="20" r="20" fill="#FFFFFF" />
                         </g>
                         <defs>
                           <filter
@@ -689,6 +801,8 @@ export default function Home() {
           Reset Card
         </button>
       </div>
+        </>
+      )}
     </div>
   );
 }
