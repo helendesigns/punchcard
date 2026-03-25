@@ -13,20 +13,20 @@ const geistMono = Geist_Mono({
 });
 
 const fontHandwriting = localFont({
-  src: "../../public/Handwriting-Regular.otf",
+  src: "./fonts/Handwriting-Regular.otf",
   variable: "--font-handwriting",
   display: "swap",
 });
 
 const fontEriSerif = localFont({
-  src: "../../public/Eri Ultra Light Serif.ttf",
+  src: "./fonts/Eri-Ultra-Light-Serif.ttf",
   variable: "--font-eri-serif",
   display: "swap",
   weight: "200",
 });
 
 const fontBristol = localFont({
-  src: "../../public/Bristol.otf",
+  src: "./fonts/Bristol.otf",
   display: "swap",
   variable: "--font-bristol",
 });
