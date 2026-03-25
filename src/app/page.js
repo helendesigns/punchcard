@@ -5,6 +5,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 const HOLE_COUNT = 5;
 const KEY_PREFIX = "punch-card:v3:";
 const UI_PREFS_KEY = `${KEY_PREFIX}ui:v1`;
+
+/* Loaded in layout.js via next/font/local — works on mobile, not just installed desktop fonts. */
+const FONT_HANDWRITING = "var(--font-handwriting), cursive";
+const FONT_ERI_SERIF = "var(--font-eri-serif), serif";
+const FONT_BRISTOL = "var(--font-bristol), serif";
 const PUNCH_SOUND_URL = "/punch-sound.wav";
 const PUNCH_SOUND_DURATION_MS = 500;
 const PUNCH_SOUND_VOLUME = 0.35;
@@ -388,7 +393,7 @@ export default function Home() {
             className="text-[24px] font-normal"
             style={{
               color: "#838383",
-              fontFamily: "Handwriting",
+              fontFamily: FONT_HANDWRITING,
               fontWeight: 400,
               lineHeight: "normal",
             }}
@@ -404,7 +409,7 @@ export default function Home() {
           className="w-max text-[24px] font-normal"
           style={{
             color: "#838383",
-            fontFamily: "Handwriting",
+            fontFamily: FONT_HANDWRITING,
             fontWeight: 400,
             lineHeight: "normal",
           }}
@@ -423,49 +428,49 @@ export default function Home() {
           >
           <span
             className="text-[64px] font-extralight"
-            style={{ color: "#575757", fontFamily: "Eri Ultra Light Serif", fontWeight: 200 }}
+            style={{ color: "#575757", fontFamily: FONT_ERI_SERIF, fontWeight: 200 }}
           >
             {hoursLeft}
           </span>
           <span
             className="mb-2 text-[24px] font-normal leading-none"
-            style={{ color: "#575757", fontFamily: "Handwriting" }}
+            style={{ color: "#575757", fontFamily: FONT_HANDWRITING }}
           >
             hr
           </span>
           <span
             className="text-[64px] font-extralight"
-            style={{ color: "#575757", fontFamily: "Eri Ultra Light Serif", fontWeight: 200 }}
+            style={{ color: "#575757", fontFamily: FONT_ERI_SERIF, fontWeight: 200 }}
           >
             :
           </span>
           <span
             className="text-[64px] font-extralight"
-            style={{ color: "#575757", fontFamily: "Eri Ultra Light Serif", fontWeight: 200 }}
+            style={{ color: "#575757", fontFamily: FONT_ERI_SERIF, fontWeight: 200 }}
           >
             {minsLeftPadded}
           </span>
           <span
             className="mb-2 text-[24px] font-normal leading-none"
-            style={{ color: "#575757", fontFamily: "Handwriting" }}
+            style={{ color: "#575757", fontFamily: FONT_HANDWRITING }}
           >
             mins
           </span>
           <span
             className="text-[64px] font-extralight"
-            style={{ color: "#575757", fontFamily: "Eri Ultra Light Serif", fontWeight: 200 }}
+            style={{ color: "#575757", fontFamily: FONT_ERI_SERIF, fontWeight: 200 }}
           >
             :
           </span>
           <span
             className="text-[64px] font-extralight"
-            style={{ color: "#575757", fontFamily: "Eri Ultra Light Serif", fontWeight: 200 }}
+            style={{ color: "#575757", fontFamily: FONT_ERI_SERIF, fontWeight: 200 }}
           >
             {secsLeftPadded}
           </span>
           <span
             className="mb-2 text-[24px] font-normal leading-none"
-            style={{ color: "#575757", fontFamily: "Handwriting" }}
+            style={{ color: "#575757", fontFamily: FONT_HANDWRITING }}
           >
             secs
           </span>
@@ -517,7 +522,7 @@ export default function Home() {
               className="text-center text-[42px] font-normal leading-none"
               style={{
                 color: "#575757",
-                fontFamily: "Handwriting",
+                fontFamily: FONT_HANDWRITING,
               }}
             >
               punch.
@@ -628,7 +633,7 @@ export default function Home() {
                       ].join(" ")}
                       style={{
                         color: "#575757",
-                        fontFamily: "Bristol",
+                        fontFamily: FONT_BRISTOL,
                         fontWeight: 400,
                         lineHeight: "normal",
                       }}
@@ -645,7 +650,7 @@ export default function Home() {
             className="mt-5 text-center text-[24px] font-normal"
             style={{
               color: "#838383",
-              fontFamily: "Handwriting",
+              fontFamily: FONT_HANDWRITING,
               fontWeight: 400,
               lineHeight: "normal",
             }}
@@ -667,7 +672,7 @@ export default function Home() {
             ].join(" ")}
             style={{
               color: "#838383",
-              fontFamily: "Handwriting",
+              fontFamily: FONT_HANDWRITING,
               fontWeight: 400,
               lineHeight: "normal",
             }}
@@ -793,7 +798,7 @@ export default function Home() {
           ].join(" ")}
           style={{
             color: "#838383",
-            fontFamily: "Handwriting",
+            fontFamily: FONT_HANDWRITING,
             fontWeight: 400,
             lineHeight: "normal",
           }}
