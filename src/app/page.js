@@ -1,50 +1,57 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 const HOLE_COUNT = 5;
-const KEY_PREFIX = "punch-card:v2:";
+const KEY_PREFIX = "punch-card:v3:";
+const PUNCH_SOUND_URL = "/punch-sound.wav";
+const PUNCH_SOUND_DURATION_MS = 500;
+const PUNCH_SOUND_VOLUME = 0.35;
 
 const HOLE_STYLES = [
   {
     id: "clover",
     label: "Clover",
-    iconSrc: "/hole-icons/clover.svg",
+    iconSrc: "/clover.svg",
     textClass: "text-emerald-700",
   },
   {
     id: "heart",
     label: "Heart",
     iconSrc: "/hole-icons/heart.svg",
+    iconOffsetY: -3,
     textClass: "text-rose-700",
   },
   {
     id: "key",
     label: "Key",
     iconSrc: "/hole-icons/key-lemon-DEA308.png",
+    iconOffsetY: -2,
     textClass: "text-amber-700",
   },
   {
     id: "butterfly",
     label: "Butterfly",
     iconSrc: "/hole-icons/butterfly.svg",
+    iconOffsetY: -3,
     textClass: "text-violet-700",
   },
   {
     id: "drop",
     label: "Water drop",
     iconSrc: "/hole-icons/drop.svg",
+    iconOffsetY: -6,
     textClass: "text-sky-700",
   },
 ];
 
 const CARD_THEMES = [
-  { id: "paper", label: "Paper", cardBgClass: "bg-white", swatchClass: "bg-zinc-200" },
-  { id: "lilac", label: "Lilac", cardBgClass: "bg-violet-50", swatchClass: "bg-violet-200" },
-  { id: "mint", label: "Mint", cardBgClass: "bg-emerald-50", swatchClass: "bg-emerald-200" },
-  { id: "sky", label: "Sky", cardBgClass: "bg-sky-50", swatchClass: "bg-sky-200" },
-  { id: "butter", label: "Butter", cardBgClass: "bg-amber-50", swatchClass: "bg-amber-200" },
-  { id: "lavender", label: "Lavender", cardBgClass: "bg-indigo-50", swatchClass: "bg-indigo-200" },
+  { id: "c1", label: "White", hex: "#FFFFFF" },
+  { id: "c2", label: "Blush", hex: "#FFF5F5" },
+  { id: "c3", label: "Pale yellow", hex: "#FBFFE7" },
+  { id: "c4", label: "Lavender", hex: "#FBF5FF" },
+  { id: "c5", label: "Mint", hex: "#EDFFF0" },
+  { id: "c6", label: "Ice", hex: "#EEFCFF" },
 ];
 
 function getLocalDateKey(d) {
@@ -80,6 +87,14 @@ export default function Home() {
     CARD_THEMES.find((t) => t.id === cardThemeId) ?? CARD_THEMES[0];
 
   const dateKeyRef = useRef("");
+  const punchAudioRef = useRef(null);
+  const punchSoundStopRef = useRef(null);
+  const punchedRef = useRef([]);
+  const cardResetLabelRef = useRef(null);
+  const timerRowRef = useRef(null);
+  const [timerScale, setTimerScale] = useState(1);
+  const [timerSlotHeight, setTimerSlotHeight] = useState(undefined);
+  const [cardResetLabelWidth, setCardResetLabelWidth] = useState(undefined);
   const [dateKey, setDateKey] = useState("");
   const [punched, setPunched] = useState([]);
 
@@ -151,42 +166,158 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (punchSoundStopRef.current != null) {
+        window.clearTimeout(punchSoundStopRef.current);
+      }
+    };
+  }, []);
+
   // Persist punched holes for the active date.
   useEffect(() => {
     if (!dateKey) return;
     savePunchedForDate(dateKey, punched);
   }, [dateKey, punched]);
 
+  useEffect(() => {
+    punchedRef.current = punched;
+  }, [punched]);
+
+  const playPunchSoundClip = () => {
+    if (typeof window === "undefined") return;
+    try {
+      let audio = punchAudioRef.current;
+      if (!audio) {
+        audio = new Audio(PUNCH_SOUND_URL);
+        audio.preload = "auto";
+        audio.volume = PUNCH_SOUND_VOLUME;
+        punchAudioRef.current = audio;
+      }
+      window.clearTimeout(punchSoundStopRef.current);
+      audio.muted = false;
+      audio.volume = PUNCH_SOUND_VOLUME;
+      audio.pause();
+      audio.currentTime = 0;
+      void audio.play().catch(() => {});
+      punchSoundStopRef.current = window.setTimeout(() => {
+        audio.pause();
+        audio.currentTime = 0;
+      }, PUNCH_SOUND_DURATION_MS);
+    } catch {
+      // ignore
+    }
+  };
+
   const punchHole = (holeNumber) => {
+    if (punchedRef.current.includes(holeNumber)) return;
+    playPunchSoundClip();
     setPunched((prev) => {
-      if (prev.includes(holeNumber)) return prev; // one-way "punch"
-      return [...prev, holeNumber].sort((a, b) => a - b);
+      if (prev.includes(holeNumber)) return prev;
+      const next = [...prev, holeNumber].sort((a, b) => a - b);
+      punchedRef.current = next;
+      return next;
     });
+  };
+
+  const resetCard = () => {
+    punchedRef.current = [];
+    setPunched([]);
   };
 
   const nextMidnight = useMemo(() => getNextLocalMidnight(now), [now]);
   const msLeft = clampToInt(nextMidnight.getTime() - now.getTime());
   const hoursLeft = clampToInt(msLeft / 3_600_000);
   const minsLeft = clampToInt((msLeft % 3_600_000) / 60_000);
+  const secsLeft = clampToInt((msLeft % 60_000) / 1_000);
   const minsLeftPadded = String(minsLeft).padStart(2, "0");
+  const secsLeftPadded = String(secsLeft).padStart(2, "0");
+
+  useLayoutEffect(() => {
+    // Timer scaling was disabled to return to the original (larger) size.
+    // Keeping this effect as a no-op avoids refactoring the rest of the component.
+  }, [hoursLeft, minsLeftPadded, secsLeftPadded]);
 
   return (
-    <div className="min-h-screen flex flex-col items-center bg-zinc-50 font-sans p-6">
-      <header className="text-center">
-        <div className="text-3xl font-medium tracking-wide text-zinc-900">
-          punch.
-        </div>
-        <div className="mt-1 text-[11px] uppercase tracking-[0.22em] text-zinc-400">
+    <div className="min-h-screen flex flex-col items-center bg-[#FFFFFF] font-sans px-8 pb-6 pt-[120px]">
+      <header className="flex flex-col items-center text-center">
+        <div
+          ref={cardResetLabelRef}
+          className="w-max text-[24px] font-normal"
+          style={{
+            color: "#838383",
+            fontFamily: "Handwriting",
+            fontWeight: 400,
+            lineHeight: "normal",
+          }}
+        >
           card resets in:
         </div>
-        <div className="mt-1 text-[40px] leading-none font-medium text-zinc-900">
-          {hoursLeft} hr:{minsLeftPadded} <span className="text-sm">mins</span>
+        <div
+          className="mt-4 flex justify-center"
+        >
+          <div
+            ref={timerRowRef}
+            className="flex w-max max-w-none items-end justify-center gap-1 leading-none"
+            style={{
+              transformOrigin: "top center",
+            }}
+          >
+          <span
+            className="text-[64px] font-extralight"
+            style={{ color: "#000000", fontFamily: "Eri Ultra Light Serif", fontWeight: 200 }}
+          >
+            {hoursLeft}
+          </span>
+          <span
+            className="mb-2 text-[24px] font-normal leading-none"
+            style={{ color: "#000000", fontFamily: "Handwriting" }}
+          >
+            hr
+          </span>
+          <span
+            className="text-[64px] font-extralight"
+            style={{ color: "#000000", fontFamily: "Eri Ultra Light Serif", fontWeight: 200 }}
+          >
+            :
+          </span>
+          <span
+            className="text-[64px] font-extralight"
+            style={{ color: "#000000", fontFamily: "Eri Ultra Light Serif", fontWeight: 200 }}
+          >
+            {minsLeftPadded}
+          </span>
+          <span
+            className="mb-2 text-[24px] font-normal leading-none"
+            style={{ color: "#000000", fontFamily: "Handwriting" }}
+          >
+            mins
+          </span>
+          <span
+            className="text-[64px] font-extralight"
+            style={{ color: "#000000", fontFamily: "Eri Ultra Light Serif", fontWeight: 200 }}
+          >
+            :
+          </span>
+          <span
+            className="text-[64px] font-extralight"
+            style={{ color: "#000000", fontFamily: "Eri Ultra Light Serif", fontWeight: 200 }}
+          >
+            {secsLeftPadded}
+          </span>
+          <span
+            className="mb-2 text-[24px] font-normal leading-none"
+            style={{ color: "#000000", fontFamily: "Handwriting" }}
+          >
+            secs
+          </span>
+          </div>
         </div>
       </header>
 
-      <div className="mt-10 w-full max-w-5xl flex items-start justify-center gap-16">
+      <div className="mt-16 grid w-full grid-cols-[1fr_auto_1fr] items-start gap-x-8">
         {/* Left: hole design buttons */}
-        <div className="flex flex-col items-center gap-4 pt-12">
+        <div className="flex w-fit flex-col items-center justify-self-center gap-[16px] pt-0">
           {HOLE_STYLES.map((s) => {
             const selected = s.id === holeStyleId;
             return (
@@ -197,15 +328,18 @@ export default function Home() {
                 aria-label={`Hole style: ${s.label}`}
                 aria-pressed={selected}
                 className={[
-                  "w-11 h-11 rounded-full border flex items-center justify-center select-none",
-                  selected ? "border-zinc-900 bg-white shadow-sm" : "border-zinc-200 bg-white/70",
-                  "transition-colors",
+                  "flex h-[54px] w-[54px] shrink-0 items-center justify-center rounded-full border-0 bg-white select-none",
+                  "outline-none ring-0 focus:outline-none focus:ring-0",
+                  "transition-[box-shadow] duration-200",
+                  selected
+                    ? "shadow-[0_5px_22px_0_rgba(0,0,0,0.32)]"
+                    : "shadow-[0_2px_8px_0_rgba(0,0,0,0.12)]",
                 ].join(" ")}
               >
                 <img
                   alt={s.label}
                   src={s.iconSrc}
-                    className="w-6 h-6 object-contain"
+                  className="h-9 w-9 object-contain"
                   draggable={false}
                 />
               </button>
@@ -213,64 +347,134 @@ export default function Home() {
           })}
         </div>
 
-        {/* Card */}
-        <main className="flex flex-col items-center">
+        <main className="col-start-2 flex min-w-0 flex-col items-center justify-self-center">
           <section
             className={[
-              "w-[420px] max-w-[92vw] rounded-2xl shadow-sm border border-zinc-200",
-              "px-10 py-10 transition-colors",
-              cardTheme.cardBgClass,
+              "w-[420px] max-w-[92vw] h-[247px] self-stretch rounded-[16px] shadow-[0_4px_16px_0_rgba(0,0,0,0.15)]",
+              "px-10 py-10 transition-[background-color] duration-200",
             ].join(" ")}
+            style={{ backgroundColor: cardTheme.hex }}
           >
             <h2
               className="text-center text-[42px] font-normal leading-none"
-              style={{ color: "#2D2D2D", fontFamily: "Handwriting" }}
+              style={{
+                color: "#2D2D2D",
+                fontFamily: "Handwriting",
+              }}
             >
-              to-do.
+              punch.
             </h2>
 
             <div
-              className="mt-7 grid grid-cols-5 gap-5 place-items-center"
+              className={[
+                "mt-7 grid grid-cols-5 place-items-center",
+                holeStyleId === "butterfly"
+                  ? "gap-[14px]"
+                  : holeStyleId === "heart"
+                    ? "gap-[18px]"
+                    : "gap-5",
+              ].join(" ")}
               role="group"
               aria-label="Punch card holes"
             >
               {holes.map((n) => {
                 const isPunched = punched.includes(n);
+                const filterId = `hole-filter-${n}`;
                 return (
                   <button
                     key={n}
                     type="button"
-                    onClick={() => punchHole(n)}
+                    onClick={(e) => {
+                      punchHole(n);
+                      e.currentTarget.blur();
+                    }}
                     aria-label={`Hole ${n} ${isPunched ? "punched" : "not punched"}`}
                     className={[
                       "relative w-12 h-12 rounded-full flex items-center justify-center select-none",
-                      "focus:outline-none focus:ring-2 focus:ring-zinc-900/20",
+                      "outline-none ring-0 focus:outline-none focus:ring-0",
+                      "[-webkit-tap-highlight-color:transparent]",
                       "transition-colors duration-150",
                     ].join(" ")}
                   >
-                    {/* Blend-mode: these PNGs have a black background; screen makes black disappear */}
+                    {isPunched ? (
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="40"
+                        height="40"
+                        viewBox="0 0 40 40"
+                        fill="none"
+                      className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-20"
+                        aria-hidden="true"
+                      >
+                        <g filter={`url(#${filterId})`}>
+                          <circle cx="20" cy="20" r="20" fill="white" />
+                        </g>
+                        <defs>
+                          <filter
+                            id={filterId}
+                            x="0"
+                            y="0"
+                            width="40"
+                            height="41"
+                            filterUnits="userSpaceOnUse"
+                            colorInterpolationFilters="sRGB"
+                          >
+                            <feFlood floodOpacity="0" result="BackgroundImageFix" />
+                            <feBlend
+                              mode="normal"
+                              in="SourceGraphic"
+                              in2="BackgroundImageFix"
+                              result="shape"
+                            />
+                            <feColorMatrix
+                              in="SourceAlpha"
+                              type="matrix"
+                              values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0"
+                              result="hardAlpha"
+                            />
+                            <feOffset dy="1" />
+                            <feGaussianBlur stdDeviation="2.5" />
+                            <feComposite
+                              in2="hardAlpha"
+                              operator="arithmetic"
+                              k2="-1"
+                              k3="1"
+                            />
+                            <feColorMatrix
+                              type="matrix"
+                              values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.18 0"
+                            />
+                            <feBlend
+                              mode="normal"
+                              in2="shape"
+                              result="effect1_innerShadow_30_344"
+                            />
+                          </filter>
+                        </defs>
+                      </svg>
+                    ) : null}
+
                     <img
                       alt=""
                       src={holeStyle.iconSrc}
-                      className={[
-                        "absolute inset-0 w-[78px] h-[78px] m-auto object-contain aspect-square",
-                        isPunched ? "opacity-20" : "opacity-50",
-                      ].join(" ")}
+                      className="absolute left-1/2 top-1/2 w-[156px] h-[156px] object-contain aspect-square"
+                      style={{
+                        opacity: holeStyle.id === "clover" ? 0.8 : 1,
+                        transform: `translate(-50%, calc(-50% + ${holeStyle.iconOffsetY ?? 0}px)) scale(1.3)`,
+                      }}
                       draggable={false}
                     />
-                    {/* Punched holes: filled with the same color as the card background */}
-                    {isPunched ? (
-                      <div
-                        aria-hidden="true"
-                        className={["absolute inset-1 rounded-full", cardTheme.cardBgClass].join(" ")}
-                      />
-                    ) : null}
                     <span
                       className={[
-                        "relative z-10 text-sm font-semibold",
-                        holeStyle.textClass,
+                        "relative z-10 text-[23px] font-normal",
                         isPunched ? "opacity-90" : "opacity-100",
                       ].join(" ")}
+                      style={{
+                        color: "#575757",
+                        fontFamily: "Bristol",
+                        fontWeight: 400,
+                        lineHeight: "normal",
+                      }}
                     >
                       {n}
                     </span>
@@ -280,19 +484,48 @@ export default function Home() {
             </div>
           </section>
 
-          <div className="mt-5 text-[11px] uppercase tracking-[0.18em] text-zinc-400">
+          <div
+            className="mt-5 text-center text-[24px] font-normal"
+            style={{
+              color: "#838383",
+              fontFamily: "Handwriting",
+              fontWeight: 400,
+              lineHeight: "normal",
+            }}
+          >
             click to punch
           </div>
+
+          <button
+            type="button"
+            onClick={resetCard}
+            className="mt-4 rounded-full border border-[#E8E8E8] bg-white px-4 py-2 text-center text-[24px] font-normal transition-colors hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-zinc-900/20"
+            style={{
+              color: "#838383",
+              fontFamily: "Handwriting",
+              fontWeight: 400,
+              lineHeight: "normal",
+            }}
+          >
+            Reset Card
+          </button>
 
           <div className="sr-only" aria-live="polite">
             {dateKey ? `Active date ${dateKey}.` : "Loading date."}
           </div>
         </main>
 
-        {/* Right: card background color buttons */}
-        <div className="flex flex-col items-center gap-4 pt-12">
+        {/* Right: card background color buttons — layout/shadows match Figma (colours unchanged) */}
+        <div className="flex w-fit flex-col items-center justify-self-center gap-[10px] pt-0">
           {CARD_THEMES.map((t) => {
             const selected = t.id === cardThemeId;
+
+            const borderClass = selected ? "border-transparent" : "border-[#E8E8E8]";
+
+            const shadowClass = selected
+              ? "shadow-[0_2px_8px_0_rgba(0,0,0,0.22),0_3px_14px_0_rgba(0,0,0,0.18)]"
+              : "shadow-[0_1px_2px_0_rgba(0,0,0,0.06)]";
+
             return (
               <button
                 key={t.id}
@@ -301,14 +534,14 @@ export default function Home() {
                 aria-label={`Card theme: ${t.label}`}
                 aria-pressed={selected}
                 className={[
-                  "w-11 h-11 rounded-full border flex items-center justify-center select-none",
-                  selected
-                    ? "border-zinc-900 bg-white shadow-sm"
-                    : "border-zinc-200 bg-white/70",
+                  "box-border flex h-8 w-8 shrink-0 items-center justify-center rounded-full border select-none",
+                  borderClass,
+                  "outline-none ring-0 focus:outline-none focus:ring-0",
+                  "transition-[box-shadow,border-color] duration-200",
+                  shadowClass,
                 ].join(" ")}
-              >
-                <span className={["w-6 h-6 rounded-full", t.swatchClass].join(" ")} />
-              </button>
+                style={{ backgroundColor: t.hex }}
+              />
             );
           })}
         </div>
