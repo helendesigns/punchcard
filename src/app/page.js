@@ -257,6 +257,35 @@ export default function Home() {
     };
   }, []);
 
+  // iOS/Safari: prime audio decode on first touch so play() works on that tap and later (esp. reset with seek).
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let unlocked = false;
+    const unlock = () => {
+      if (unlocked) return;
+      unlocked = true;
+      for (const url of [PUNCH_SOUND_URL, RESET_SOUND_URL]) {
+        const a = new Audio(url);
+        a.playsInline = true;
+        a.volume = 0.0001;
+        void a.play().then(() => {
+          a.pause();
+          try {
+            a.currentTime = 0;
+          } catch {
+            // ignore
+          }
+        }).catch(() => {});
+      }
+    };
+    window.addEventListener("pointerdown", unlock, { capture: true, passive: true });
+    window.addEventListener("touchstart", unlock, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock, { capture: true });
+      window.removeEventListener("touchstart", unlock, { capture: true });
+    };
+  }, []);
+
   // Persist punched holes for the active date.
   useEffect(() => {
     if (!dateKey) return;
@@ -270,23 +299,28 @@ export default function Home() {
   const playPunchSoundClip = () => {
     if (typeof window === "undefined") return;
     try {
-      let audio = punchAudioRef.current;
-      if (!audio) {
-        audio = new Audio(PUNCH_SOUND_URL);
-        audio.preload = "auto";
-        audio.volume = PUNCH_SOUND_VOLUME;
-        punchAudioRef.current = audio;
-      }
       window.clearTimeout(punchSoundStopRef.current);
-      audio.muted = false;
+      punchAudioRef.current?.pause?.();
+
+      const audio = new Audio(PUNCH_SOUND_URL);
+      audio.playsInline = true;
+      audio.preload = "auto";
       audio.volume = PUNCH_SOUND_VOLUME;
-      audio.pause();
-      audio.currentTime = 0;
+      punchAudioRef.current = audio;
+
+      const onPlaying = () => {
+        audio.removeEventListener("playing", onPlaying);
+        punchSoundStopRef.current = window.setTimeout(() => {
+          audio.pause();
+          try {
+            audio.currentTime = 0;
+          } catch {
+            // ignore
+          }
+        }, PUNCH_SOUND_DURATION_MS);
+      };
+      audio.addEventListener("playing", onPlaying);
       void audio.play().catch(() => {});
-      punchSoundStopRef.current = window.setTimeout(() => {
-        audio.pause();
-        audio.currentTime = 0;
-      }, PUNCH_SOUND_DURATION_MS);
     } catch {
       // ignore
     }
@@ -295,23 +329,50 @@ export default function Home() {
   const playResetSoundClip = () => {
     if (typeof window === "undefined") return;
     try {
-      let audio = resetAudioRef.current;
-      if (!audio) {
-        audio = new Audio(RESET_SOUND_URL);
-        audio.preload = "auto";
-        audio.volume = RESET_SOUND_VOLUME;
-        resetAudioRef.current = audio;
-      }
       window.clearTimeout(resetSoundStopRef.current);
-      audio.muted = false;
+      resetAudioRef.current?.pause?.();
+
+      const audio = new Audio(RESET_SOUND_URL);
+      audio.playsInline = true;
+      audio.preload = "auto";
       audio.volume = RESET_SOUND_VOLUME;
-      audio.pause();
-      audio.currentTime = RESET_SOUND_START_MS / 1000;
-      void audio.play().catch(() => {});
-      resetSoundStopRef.current = window.setTimeout(() => {
-        audio.pause();
-        audio.currentTime = 0;
-      }, RESET_SOUND_DURATION_MS);
+      resetAudioRef.current = audio;
+
+      const armStopAfterPlaying = () => {
+        const onPlaying = () => {
+          audio.removeEventListener("playing", onPlaying);
+          resetSoundStopRef.current = window.setTimeout(() => {
+            audio.pause();
+            try {
+              audio.currentTime = 0;
+            } catch {
+              // ignore
+            }
+          }, RESET_SOUND_DURATION_MS);
+        };
+        audio.addEventListener("playing", onPlaying);
+      };
+
+      const start = () => {
+        try {
+          audio.currentTime = RESET_SOUND_START_MS / 1000;
+        } catch {
+          // ignore
+        }
+        armStopAfterPlaying();
+        void audio.play().catch(() => {});
+      };
+
+      if (audio.readyState >= 1) {
+        start();
+      } else {
+        const onLoaded = () => {
+          audio.removeEventListener("loadeddata", onLoaded);
+          start();
+        };
+        audio.addEventListener("loadeddata", onLoaded);
+        audio.load();
+      }
     } catch {
       // ignore
     }
